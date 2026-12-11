@@ -1,6 +1,11 @@
-/* Curve Saver service worker — offline shell + runtime cache. */
-const CACHE = "curve-saver-pages-v1";
-const CORE = ["/curve-saver/", "/curve-saver/manifest.json"];
+/* Curve Saver service worker — offline shell + runtime cache.
+   Scope-relative throughout: the app is served from a subpath on GitHub
+   Pages (/curve-saver/), so root-absolute paths would cache the wrong site.
+   Huang lane Dec 11 2026: navigation fetch gets a 3s timeout — a hung
+   network falls back to the cached shell instead of spinning forever. */
+const CACHE = "curve-saver-v3";
+const SCOPE = self.registration.scope;
+const CORE = ["", "manifest.json", "health.json"].map((p) => new URL(p, SCOPE).toString());
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -17,25 +22,32 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function fetchWithTimeout(request, ms) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
 
-  // Pages: network-first so a fresh deploy shows up, cache as offline fallback.
+  // Pages: network-first (3s timeout) so a fresh deploy shows up,
+  // cache as offline/slow-network fallback.
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetchWithTimeout(request, 3000)
         .then((res) => {
           const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put("/curve-saver/", copy));
+          caches.open(CACHE).then((cache) => cache.put(SCOPE, copy));
           return res;
         })
-        .catch(() => caches.match("/curve-saver/"))
+        .catch(() => caches.match(SCOPE))
     );
     return;
   }
 
-  // Static assets: cache-first.
+  // Static assets: cache-first (hashed, immutable by name).
   event.respondWith(
     caches.match(request).then(
       (hit) =>
