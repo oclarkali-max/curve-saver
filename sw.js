@@ -3,7 +3,7 @@
    Pages (/curve-saver/), so root-absolute paths would cache the wrong site.
    Huang lane Dec 11 2026: navigation fetch gets a 3s timeout — a hung
    network falls back to the cached shell instead of spinning forever. */
-const CACHE = "curve-saver-v3";
+const CACHE = "curve-saver-v4";
 const SCOPE = self.registration.scope;
 const CORE = ["", "manifest.json", "health.json"].map((p) => new URL(p, SCOPE).toString());
 
